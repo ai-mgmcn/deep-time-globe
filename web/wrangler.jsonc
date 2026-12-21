@@ -1,0 +1,6 @@
+{
+  // Static site: publish the build output. No code, no secrets.
+  "name": "deep-time-globe",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./dist" }
+}
