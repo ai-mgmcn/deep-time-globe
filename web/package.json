@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^29.1.1",
