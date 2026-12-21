@@ -48,7 +48,7 @@ npm install
 npm run dev            # http://localhost:5173
 ```
 
-Production build: `npm run build` (output in `web/dist`; serve it from any static host).
+Production build: `npm run build` (output in `web/dist`; serve it from any static host). Hosting steps for Cloudflare Pages are in [docs/deployment.md](docs/deployment.md).
 
 ## 🧭 How it works
 
