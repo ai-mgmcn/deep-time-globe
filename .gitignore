@@ -1,0 +1,17 @@
+.venv/
+data/raw/
+node_modules/
+dist/
+coverage/
+htmlcov/
+.coverage
+__pycache__/
+*.egg-info/
+web/test-results/
+web/playwright-report/
+.DS_Store
+.pytest_cache/
+web/coverage/
+*.log
+.env
+.env.*
