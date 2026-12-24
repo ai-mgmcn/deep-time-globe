@@ -283,6 +283,7 @@ body {
 }
 
 .chip,
+.layer-toggle,
 .segment,
 .play,
 .retry {
@@ -297,13 +298,15 @@ body {
     transform 0.1s ease;
 }
 
-.chip {
+.chip,
+.layer-toggle {
   padding: 7px 13px;
   border-radius: 999px;
   font-size: 13.5px;
 }
 
 .chip:hover,
+.layer-toggle:hover,
 .segment:hover {
   background: rgba(255, 255, 255, 0.12);
 }
@@ -737,7 +740,8 @@ button:focus-visible,
   box-shadow: 0 0 10px var(--accent);
 }
 
-.chip {
+.chip,
+.layer-toggle {
   padding: 6px 12px;
   font-size: 13px;
   border-color: var(--hairline);
@@ -1033,5 +1037,61 @@ button:focus-visible,
 @media (max-width: 899px), (max-aspect-ratio: 5/4) {
   .moments > .label {
     display: none;
+  }
+}
+
+/* Climate tags under the story: what the world was doing then. */
+.climate-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  min-height: 0;
+}
+
+.climate-tags:empty {
+  display: none;
+}
+
+.climate-tag {
+  padding: 3px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #cfe6ff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.layers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.layer-toggle[aria-pressed='false'] {
+  opacity: 0.55;
+}
+
+.layer-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgba(92, 200, 255, 0.14);
+  box-shadow: 0 0 18px rgba(92, 200, 255, 0.18);
+}
+
+/* On a short screen the controls scroll inside the panel instead of running off the page. */
+.panel-body {
+  max-height: max(150px, calc(100dvh - 360px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .panel-body {
+    max-height: max(150px, calc(100dvh - 190px));
   }
 }

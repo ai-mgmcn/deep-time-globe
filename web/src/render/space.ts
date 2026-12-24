@@ -32,6 +32,12 @@ export const PLANETS: readonly PlanetSpec[] = [
 ];
 const RING_POINTS = 256;
 
+/** The bodies grow from nothing as the view widens (they are solid, so they cannot fade): 0 to 1 over the first half. */
+function grow(amount: number): number {
+  const t = Math.min(Math.max(amount / 0.5, 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * The wide view: the Sun, Earth's path round it and a soft Milky Way behind everything.
  * It owns its GPU resources and lists them for disposal.
@@ -42,7 +48,7 @@ export class SpaceScene {
   /** The Milky Way sphere. It is moved to the camera every frame so it always looks infinitely far. */
   readonly backdrop: THREE.Mesh;
   readonly disposables: Array<{ dispose(): void }> = [];
-  private readonly sunUniforms: Record<string, THREE.IUniform> = { uOpacity: { value: 0 }, uTime: { value: 0 } };
+  private readonly sunUniforms: Record<string, THREE.IUniform> = { uTime: { value: 0 } };
   private readonly glowUniforms: Record<string, THREE.IUniform> = { uOpacity: { value: 0 } };
   private readonly ringMaterial: THREE.LineBasicMaterial;
   private readonly sun: THREE.Mesh;
@@ -56,8 +62,6 @@ export class SpaceScene {
       uniforms: this.sunUniforms,
       vertexShader: OCEAN_VERTEX,
       fragmentShader: SUN_FRAGMENT,
-      transparent: true,
-      depthWrite: false,
     });
     this.sun = new THREE.Mesh(sunGeometry, sunMaterial);
     this.sun.renderOrder = 1;
@@ -97,9 +101,9 @@ export class SpaceScene {
       const uniforms: Record<string, THREE.IUniform> = {
         uColor: { value: new THREE.Color(...spec.color) },
         uBands: { value: spec.bands },
-        uOpacity: { value: 0 },
       };
-      const material = new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT, transparent: true, depthWrite: false });
+      // Planets are solid balls: opaque, and they hide whatever is behind them.
+      const material = new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT });
       this.disposables.push(material);
       const ball = new THREE.Mesh(ballGeometry, material);
       ball.scale.setScalar(spec.size);
@@ -148,11 +152,11 @@ export class SpaceScene {
   /** `amount` is 0 close to Earth and 1 in the wide view. */
   setAmount(amount: number): void {
     this.bodies.visible = amount > 0.01;
-    this.sunUniforms['uOpacity']!.value = amount;
     this.glowUniforms['uOpacity']!.value = amount;
     this.ringMaterial.opacity = 0.3 * amount;
-    this.sun.scale.setScalar(0.4 + 0.6 * amount);
-    for (const planet of this.planets) planet.uniforms['uOpacity']!.value = amount;
+    const size = grow(amount);
+    this.sun.scale.setScalar(size * (0.4 + 0.6 * amount));
+    for (const planet of this.planets) planet.mesh.scale.setScalar(size);
     for (const uniforms of this.ringUniforms) uniforms['uOpacity']!.value = amount;
   }
 

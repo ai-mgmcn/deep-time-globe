@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Terrain: today's land heights (NOAA ETOPO 2022) raise the land and light it by slope, softened and lowered for older times.
+- Ice ages (Late Ordovician, Late Paleozoic, Antarctic and Greenland), Snowball Earth drawn as patches at the known glacial deposits, and the great lava floods, each with its source in `web/src/content/climate.ts`, and two new moments, "Fire along the seam" and "The first great cold".
+- The oldest land is bare until plants spread (about 470 to 360 million years ago).
+- The Sun and the other planets are solid, so nothing shows through them.
+- Switches for terrain and for ice and lava.
+
 ## 0.1.0
 
 First release.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOMENTS } from '../../src/content/events';
+import { eruptionLabel, iceLabel } from '../../src/core/climate';
 import { Lifecycle } from '../../src/core/lifecycle';
 import { Journey } from '../../src/core/pacing';
 import { Player } from '../../src/core/player';
@@ -9,7 +10,7 @@ import { trackListeners } from '../helpers';
 
 const flat = new Float64Array(300).fill(1);
 
-function setup(options: { onGhostChange?: (visible: boolean) => void } = {}) {
+function setup(options: { onGhostChange?: (visible: boolean) => void; onLayersChange?: (layers: { relief: boolean; climate: boolean }) => void } = {}) {
   const root = el('div');
   document.body.append(root);
   const player = new Player((start, duration) => new Journey(start, duration, 5, flat), {
@@ -184,6 +185,78 @@ describe('controls', () => {
     mountControls(root, player, new Lifecycle(), { minStart: 10, maxStart: 500, picks: [{ label: 'Only', age: 100 }] });
     expect(root.querySelectorAll('.chip')).toHaveLength(1);
     expect(root.querySelector('.chip')!.classList.contains('active')).toBe(true);
+  });
+});
+
+describe('layers and climate tags', () => {
+  function setupLayers() {
+    const onLayersChange = vi.fn();
+    const made = setup({ onLayersChange });
+    const button = (layer: string) => made.q<HTMLButtonElement>(`[data-layer="${layer}"]`);
+    const tags = () => [...made.root.querySelectorAll('.climate-tag')].map((t) => t.textContent);
+    return { ...made, onLayersChange, button, tags };
+  }
+
+  it('has a switch for the terrain and one for ice and lava, both on, that are not counted as moments', () => {
+    const { button, root } = setupLayers();
+    expect(button('relief').textContent).toBe('Terrain');
+    expect(button('climate').textContent).toBe('Ice & lava');
+    expect(button('relief').getAttribute('aria-pressed')).toBe('true');
+    expect(button('climate').getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelectorAll('.moments .chip')).toHaveLength(MOMENTS.length);
+  });
+
+  it('reports each switch and keeps the other one as it was', () => {
+    const { button, onLayersChange } = setupLayers();
+    button('relief').click();
+    expect(button('relief').getAttribute('aria-pressed')).toBe('false');
+    expect(onLayersChange).toHaveBeenLastCalledWith({ relief: false, climate: true });
+    button('climate').click();
+    expect(onLayersChange).toHaveBeenLastCalledWith({ relief: false, climate: false });
+    button('relief').click();
+    expect(onLayersChange).toHaveBeenLastCalledWith({ relief: true, climate: false });
+    expect(onLayersChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('works without anyone listening', () => {
+    const { button } = setup() && { button: (layer: string) => document.querySelector<HTMLButtonElement>(`[data-layer="${layer}"]`)! };
+    expect(() => button('relief').click()).not.toThrow();
+  });
+
+  it('names the ice age while it lasts', () => {
+    const { player, tags } = setupLayers();
+    player.setStart(300);
+    expect(tags()).toEqual([iceLabel(300)]);
+    expect(tags()[0]).toContain('Late Paleozoic');
+  });
+
+  it('names a lava flood while it lasts, next to the ice if there is some', () => {
+    const { player, tags } = setupLayers();
+    player.setStart(66);
+    expect(tags()).toEqual([eruptionLabel(66)]);
+    expect(tags()[0]).toContain('Deccan');
+  });
+
+  it('shows nothing in a warm, quiet time', () => {
+    const { player, tags } = setupLayers();
+    player.setStart(100);
+    expect(tags()).toEqual([]);
+  });
+
+  it('hides the tags while ice and lava are switched off, and brings them back', () => {
+    const { player, tags, button } = setupLayers();
+    player.setStart(300);
+    button('climate').click();
+    expect(tags()).toEqual([]);
+    button('climate').click();
+    expect(tags()).toEqual([iceLabel(300)]);
+  });
+
+  it('keeps the tags when only the terrain is switched', () => {
+    const { player, tags, button } = setupLayers();
+    player.setStart(300);
+    button('relief').click();
+    expect(tags()).toEqual([iceLabel(300)]);
   });
 });
 

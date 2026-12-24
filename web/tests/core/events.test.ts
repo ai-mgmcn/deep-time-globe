@@ -38,6 +38,27 @@ describe('eventAt', () => {
     for (const event of EVENTS) expect(event.caption.length).toBeLessThanOrEqual(200);
   });
 
+  it('keeps the titles the browser tests and the demo look for, and adds the ice and fire moments', () => {
+    const titles = EVENTS.map((e) => e.title);
+    for (const title of ['Today', 'Antarctica goes it alone', 'India meets Asia', 'After the dinosaurs', 'Dinosaur days', 'Two lands part', 'The great split', 'Pangaea', 'Forests that became coal', 'Plants step ashore', 'Early sea life', 'A southern giant', 'Snowball Earth', 'A lost supercontinent', 'The oldest map here']) {
+      expect(titles).toContain(title);
+    }
+    const byTitle = (title: string) => EVENTS.find((e) => e.title === title)!;
+    expect(byTitle('Fire along the seam').age).toBe(201);
+    expect(byTitle('Fire along the seam').slow).toBe(true);
+    expect(byTitle('The first great cold').age).toBe(445);
+    expect(byTitle('The first great cold').slow).toBe(true);
+    expect(byTitle('After the dinosaurs').caption).toMatch(/lava/i);
+    expect(byTitle('Forests that became coal').caption).toMatch(/ice/i);
+  });
+
+  it('names no country except India, and keeps neighbouring moments apart', () => {
+    const banned = /china|russia|brazil|canada|morocco|namibia|ethiopia|scotland|united states/i;
+    for (const event of EVENTS) expect(`${event.title} ${event.caption}`).not.toMatch(banned);
+    const ages = EVENTS.map((e) => e.age);
+    for (let i = 1; i < ages.length; i++) expect(ages[i]! - ages[i - 1]!).toBeGreaterThanOrEqual(11);
+  });
+
   it('offers every event except today as a moment, nearest first', () => {
     expect(MOMENTS.map((m) => m.age)).toEqual(EVENTS.filter((e) => e.age >= 10).map((e) => e.age));
     expect(MOMENTS.some((m) => m.age < 10)).toBe(false);

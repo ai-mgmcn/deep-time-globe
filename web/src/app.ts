@@ -1,4 +1,7 @@
 import { EVENTS } from './content/events';
+import { ERUPTIONS, GLACIAL_DEPOSITS } from './content/climate';
+import { GLACIAL_EASE, eruptionLevels, glacialLevels, iceAt, resolveSites, strongestSite } from './core/climate';
+import { decodeRelief, type Relief } from './data/relief';
 import { DataLoader, LoadAbortedError, type FetchLike } from './data/loader';
 import type { DriftData } from './data/format';
 import { vecToLonLat, type Vec3 } from './core/geo';
@@ -25,6 +28,8 @@ export interface Scheduler {
 
 export interface MountOptions {
   dataUrl?: string;
+  /** Where the terrain file is. The globe is flat without it. */
+  reliefUrl?: string;
   fetchImpl?: FetchLike;
   rendererFactory?: RendererFactory;
   scheduler?: Scheduler;
@@ -63,6 +68,10 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
   const scheduler = options.scheduler ?? browserScheduler;
   const loader = new DataLoader(options.fetchImpl);
   lifecycle.add(() => loader.dispose());
+  // The terrain is optional: it arrives whenever it arrives, and if it never does the land is simply flat.
+  const reliefLoader = new DataLoader<Relief>(options.fetchImpl, decodeRelief);
+  lifecycle.add(() => reliefLoader.dispose());
+  let relief: Relief | null = null;
 
   root.replaceChildren();
   root.classList.add('drift');
@@ -79,7 +88,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
   const footer = el(
     'footer',
     { class: 'credits' },
-    'Plate model: Merdith et al. 2021 (CC BY 4.0). Older than 540 million years is less certain.',
+    'Plate model: Merdith et al. 2021 (CC BY 4.0). Older than 540 million years is less certain. Ice, lava and mountains are simplified.',
   );
   const scaleNote = el('p', { class: 'scale-note' }, 'Planet sizes and distances are not to scale. Only Earth has a story so far.');
   root.append(canvas, brand, status, footer, scaleNote);
@@ -117,6 +126,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
     }
     globe = created;
     lifecycle.add(() => created.dispose());
+    if (relief) created.setRelief(relief);
 
     const weights = stepWeights(motionPerStep(data), data.step, EVENTS);
     const plan: PlannerFn = (startAge, duration) => new Journey(startAge, duration, data.step, weights);
@@ -153,6 +163,14 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
     // sits on the spot. Tap again to let go. A piece of land is one plate's coast polygon; spots are only numbered.
     const tracker = new SpotTracker(data);
     const landPicker = new LandPicker(data);
+    // Where each volcanic province is on today's map and which plate carries it.
+    const pickPlate = (point: Vec3): number | null => landPicker.pick(point, 0)?.plate ?? null;
+    const lavaSites = resolveSites(pickPlate);
+    // The same for the places where ice has left its mark in the cold episodes.
+    const glacialSites = resolveSites(pickPlate, GLACIAL_DEPOSITS);
+    // Filled again every frame, so that a frame allocates nothing for them.
+    const lavaLevels = new Float32Array(ERUPTIONS.length);
+    const iceLevels = new Float32Array(GLACIAL_DEPOSITS.length);
     const followed: Array<{ id: number; spot: Spot }> = [];
     let nextId = 1;
     let shownAge = Number.NaN;
@@ -209,6 +227,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
       maxStart: data.maxAge,
       onGhostChange: (visible) => created.setGhostVisible(visible),
       onSpaceToggle: () => setSpace(!view.inSpace),
+      onLayersChange: (layers) => created.setLayers(layers),
       follow: panel.element,
     });
 
@@ -246,6 +265,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
       const where = view.amount === 0 ? 'earth' : view.amount === 1 ? 'space' : 'moving';
       if (root.dataset['view'] !== where) root.dataset['view'] = where;
       const snap = created2.snapshot();
+      const levels = eruptionLevels(snap.age, ERUPTIONS, lavaLevels);
       if (followed.length > 0) {
         const vectors: Vec3[] = followed.map((f) => tracker.vectorAt(f.spot, snap.age));
         created.setPins(vectors);
@@ -258,11 +278,14 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
           panel.show(followed.map((f) => describeSpot(f.id, tracker.lonLatAt(f.spot, snap.age), tracker.lonLatAt(f.spot, 0), snap.age)));
         }
       } else {
-        orbit.setFocus(focusTracker.focusAt(snap.age));
+        // While a province is erupting, the view turns to it; otherwise it follows the land as a whole.
+        const erupting = strongestSite(lavaSites, levels);
+        orbit.setFocus(erupting ? vecToLonLat(...tracker.vectorAt(erupting, snap.age)) : focusTracker.focusAt(snap.age));
       }
       orbit.update(dt);
       wide.update(dt);
       created.setAge(snap.age);
+      created.setClimate(iceAt(snap.age), lavaSites, levels, glacialSites, glacialLevels(snap.age, GLACIAL_DEPOSITS, GLACIAL_EASE, iceLevels));
       created.tick(dt);
       created.setSpace(view.amount, view.angle);
       created.render(orbit, wide);
@@ -281,9 +304,27 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
     options.onReady?.();
   };
 
+  // Asked for once, whether it is still on its way or has arrived; only a failure lets the next attempt ask again.
+  let reliefRequested = false;
+  const loadRelief = async (): Promise<void> => {
+    if (reliefRequested) return;
+    reliefRequested = true;
+    try {
+      // Disposing the app aborts this load, so a terrain file that arrives late is never used.
+      const loaded = await reliefLoader.load(options.reliefUrl ?? `${import.meta.env.BASE_URL}data/relief.bin`);
+      relief = loaded;
+      globe?.setRelief(loaded);
+    } catch {
+      // Aborted, missing or damaged: carry on with flat land (and let a later attempt try again).
+      reliefRequested = false;
+    }
+  };
+
   const start = async (): Promise<void> => {
     try {
-      const data = await loader.load(options.dataUrl ?? `${import.meta.env.BASE_URL}data/drift.bin`);
+      const loading = loader.load(options.dataUrl ?? `${import.meta.env.BASE_URL}data/drift.bin`);
+      void loadRelief();
+      const data = await loading;
       if (lifecycle.disposed) return;
       build(data);
     } catch (error) {

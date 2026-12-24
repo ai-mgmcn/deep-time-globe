@@ -286,3 +286,26 @@ test('the arrow keys turn the globe once it has focus', async ({ page }) => {
   await page.waitForTimeout(600);
   expect((await sampleCanvas(page)).signature).not.toBe(before.signature);
 });
+
+for (const [name, size] of [
+  ['a short phone', { width: 375, height: 667 }],
+  ['a short laptop', { width: 1280, height: 560 }],
+] as const) {
+  test(`the controls stay on the screen on ${name}, with room to scroll inside`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const problems = collectProblems(page);
+    await page.goto('/');
+    await expect(page.locator('.panel')).toBeVisible();
+    await waitForEarthView(page);
+    const box = await page.evaluate(() => {
+      const panel = document.querySelector('.panel')!.getBoundingClientRect();
+      const body = document.querySelector('.panel-body') as HTMLElement;
+      return { top: panel.top, bottom: panel.bottom, height: window.innerHeight, scrolls: getComputedStyle(body).overflowY, overflow: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(box.height);
+    expect(box.scrolls).toBe('auto');
+    expect(box.overflow).toBeLessThanOrEqual(0);
+    expect(problems).toEqual([]);
+  });
+}

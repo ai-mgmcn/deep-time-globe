@@ -1,4 +1,5 @@
 import { CONFIDENCE_LIMIT, MOMENTS, type QuickPick } from '../content/events';
+import { eruptionLabel, iceLabel } from '../core/climate';
 import { eventAt, formatAge } from '../core/events';
 import type { Lifecycle } from '../core/lifecycle';
 import type { Speed } from '../core/pacing';
@@ -13,8 +14,16 @@ export interface ControlsOptions {
   onGhostChange?: (visible: boolean) => void;
   /** Called when the person asks to zoom out to the solar system or come back to Earth. */
   onSpaceToggle?: () => void;
+  /** Called when the person turns the terrain, or the ice and volcanoes, on or off. */
+  onLayersChange?: (layers: LayerState) => void;
   /** The "follow land" panel, shown as the first row of the controls. */
   follow?: HTMLElement;
+}
+
+/** Which extra layers of the picture are on. */
+export interface LayerState {
+  relief: boolean;
+  climate: boolean;
 }
 
 const SPEEDS: ReadonlyArray<{ id: Speed; label: string; hint: string }> = [
@@ -45,8 +54,9 @@ export function mountControls(root: HTMLElement, player: Player, lifecycle: Life
   const ageText = el('div', { class: 'age', 'aria-live': 'off' });
   const titleText = el('div', { class: 'event-title' });
   const captionText = el('p', { class: 'event-caption' });
+  const climateTags = el('div', { class: 'climate-tags' });
   const caution = el('p', { class: 'caution', hidden: true }, 'Less certain: scientists are still working out this part of the map.');
-  const readout = el('section', { class: 'readout', 'aria-live': 'polite' }, ageText, titleText, captionText, caution);
+  const readout = el('section', { class: 'readout', 'aria-live': 'polite' }, ageText, titleText, captionText, climateTags, caution);
 
   // Moments: a row of titles to jump to. Choosing one shows the Earth as it was then, ready to play forward.
   const chipButtons = picks.map((pick) => {
@@ -90,6 +100,33 @@ export function mountControls(root: HTMLElement, player: Player, lifecycle: Life
   );
   const progressFrom = el('span', { class: 'progress-from' });
 
+  // Layers: the ground can be raised, and the ice and volcanoes switched off, to see the plain map.
+  const layers: LayerState = { relief: true, climate: true };
+  let lastTags = '';
+  const layerButton = (key: keyof LayerState, label: string, hint: string) => {
+    const button = el('button', { type: 'button', class: 'layer-toggle', 'data-layer': key, 'aria-pressed': 'true', title: hint }, label);
+    lifecycle.listen(button, 'click', () => {
+      layers[key] = !layers[key];
+      button.setAttribute('aria-pressed', String(layers[key]));
+      options.onLayersChange?.({ ...layers });
+      // The tags follow the ice and volcanoes.
+      lastTags = '\u0000';
+      render(player.snapshot());
+    });
+    return button;
+  };
+  const layerRow = el(
+    'div',
+    { class: 'row layers' },
+    el('span', { class: 'label' }, 'Layers'),
+    el(
+      'div',
+      { class: 'chips', role: 'group', 'aria-label': 'Layers' },
+      layerButton('relief', 'Terrain', "Raise the land where today's mountains are. Older times are softer, because ancient mountains are not known."),
+      layerButton('climate', 'Ice & lava', 'Show ice sheets and the great lava floods, where there is evidence for them'),
+    ),
+  );
+
   const hideButton = el('button', { type: 'button', class: 'panel-toggle', 'aria-expanded': 'true', 'aria-controls': 'drift-panel-body' });
   // When the panel is tucked away, this small button keeps play and pause within reach.
   const miniPlay = el('button', { type: 'button', class: 'mini-play' });
@@ -108,6 +145,7 @@ export function mountControls(root: HTMLElement, player: Player, lifecycle: Life
       playButton,
     ),
     el('div', { class: 'progress-wrap' }, progressFrom, progress, el('span', { class: 'progress-to' }, 'Today')),
+    layerRow,
   );
   const panel = el('section', { class: 'panel' }, header, body);
 
@@ -160,6 +198,12 @@ export function mountControls(root: HTMLElement, player: Player, lifecycle: Life
       readout.classList.toggle('has-event', event !== null);
     }
     caution.hidden = snap.age <= CONFIDENCE_LIMIT;
+    const tags = layers.climate ? [iceLabel(snap.age), eruptionLabel(snap.age)].filter((t): t is string => t !== null) : [];
+    const tagKey = tags.join('|');
+    if (tagKey !== lastTags) {
+      lastTags = tagKey;
+      climateTags.replaceChildren(...tags.map((tag) => el('span', { class: 'climate-tag' }, tag)));
+    }
 
     slider.value = String(snap.startAge);
     slider.style.setProperty('--fill', `${((snap.startAge - options.minStart) / Math.max(options.maxStart - options.minStart, 1)) * 100}%`);

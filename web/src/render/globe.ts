@@ -5,10 +5,15 @@ import { SelectionHighlight } from './selectionLayer';
 import { ORBIT_RADIUS, SpaceScene } from './space';
 import { FADE_WINDOW } from '../core/fade';
 import type { Orbit } from '../core/orbit';
+import { greenAt } from '../core/climate';
+import { reliefLook } from '../core/relief';
 import { sampleRotations } from '../core/rotation';
+import type { Relief } from '../data/relief';
+import { refineLayer } from '../data/refine';
 import {
   ATMOSPHERE_FRAGMENT,
   LAND_FRAGMENT,
+  MAX_SITES,
   OCEAN_FRAGMENT,
   OCEAN_VERTEX,
   OUTLINE_FRAGMENT,
@@ -34,6 +39,37 @@ export const createWebGLRenderer: RendererFactory = (canvas) => {
 };
 
 const MAX_PIXEL_RATIO = 2;
+const DEG = Math.PI / 180;
+/** The land mesh is cut into triangles no longer than this (radians) so that the ground can rise and fall. */
+const REFINE_ANGLE = 1 * DEG;
+/** How tall the highest ground may be on the unit globe. Real mountains would be a hair; this stretches them about 35 times. */
+const RELIEF_HEIGHT = 0.036;
+
+/** Where ice begins, in degrees of latitude from the equator (90 or more means no ice at all). */
+function iceLine(degrees: number): number {
+  return Math.min(Math.max(Number.isFinite(degrees) ? degrees : 90, 0), 90);
+}
+
+/** How cold the world is: the latitudes from which land and sea are frozen, in degrees (90 means never). */
+export interface IceLook {
+  north: number;
+  south: number;
+  seaNorth: number;
+  seaSouth: number;
+  /** 0 (warm world) to 1 (ice age). */
+  icehouse: number;
+}
+
+/** A place that can erupt: where it is on today's map, which plate carries it, and how wide it is. */
+export interface LavaSite {
+  x: number;
+  y: number;
+  z: number;
+  plate: number;
+  cosRadius: number;
+  /** Which eruption it belongs to: the index into the levels given to setClimate. */
+  eruption: number;
+}
 const STAR_COUNT = 2600;
 /** In the wide view Earth is drawn this much bigger, or it would be a speck. */
 const EARTH_GROWTH = 0.8;
@@ -117,6 +153,30 @@ export class Globe {
   private spaceAmount = 0;
   private spaceAngle = 0;
   private readonly lightUniform: THREE.IUniform = { value: new THREE.Vector3(-0.45, 0.55, 0.75).normalize() };
+  /** Uniforms that every land and outline material shares: the ground, the ice and the lava. */
+  private readonly shared: Record<string, THREE.IUniform> = {
+    uRelief: { value: null },
+    uReliefOn: { value: 0 },
+    uReliefLod: { value: 0 },
+    uReliefAmt: { value: 1 },
+    uReliefHeight: { value: RELIEF_HEIGHT },
+    uGreen: { value: 1 },
+    uIceN: { value: 90 },
+    uIceS: { value: 90 },
+    uIcehouse: { value: 0 },
+    uSiteCount: { value: 0 },
+    uSiteDir: { value: Array.from({ length: MAX_SITES }, () => new THREE.Vector4()) },
+    uSiteInfo: { value: Array.from({ length: MAX_SITES }, () => new THREE.Vector2()) },
+    uPatchCount: { value: 0 },
+    uPatchDir: { value: Array.from({ length: MAX_SITES }, () => new THREE.Vector4()) },
+    uPatchInfo: { value: Array.from({ length: MAX_SITES }, () => new THREE.Vector2()) },
+    uTime: { value: 0 },
+  };
+  private readonly seaUniforms: Record<string, THREE.IUniform> = { uSeaN: { value: 90 }, uSeaS: { value: 90 } };
+  private blank: THREE.DataTexture | null = null;
+  private reliefTexture: THREE.DataTexture | null = null;
+  private reliefShown = true;
+  private climateShown = true;
   private readonly scratchA = new THREE.Vector3();
   private readonly scratchNdc = new THREE.Vector2();
   private readonly raycaster = new THREE.Raycaster();
@@ -186,11 +246,18 @@ export class Globe {
     highlight.setPixelRatio(this.pixelRatio);
 
     this.landUniforms = this.plateUniforms(1.004, false);
-    this.outlineUniforms = this.plateUniforms(1.0052, false);
-    const ghostUniforms = this.plateUniforms(1.0058, true);
+    this.outlineUniforms = this.plateUniforms(1.0075, false);
+    const ghostUniforms = this.plateUniforms(1.0075, true);
     ghostUniforms['uAge'] = { value: 0 };
 
-    const landGeometry = this.track(plateGeometry(data.land));
+    // A blank 1 x 1 map stands in until the terrain arrives (or if it never does).
+    const blank = this.track(new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType));
+    blank.needsUpdate = true;
+    this.blank = blank;
+    this.shared['uRelief']!.value = blank;
+
+    // The baked mesh only has points along the coasts; cut it up so the ground can have hills.
+    const landGeometry = this.track(plateGeometry(refineLayer(data.land, REFINE_ANGLE)));
     const landMaterial = this.track(
       new THREE.ShaderMaterial({
         uniforms: this.landUniforms,
@@ -236,6 +303,88 @@ export class Globe {
     this.quatTexture.needsUpdate = true;
     this.landUniforms['uAge']!.value = age;
     this.outlineUniforms['uAge']!.value = age;
+    const look = reliefLook(age);
+    this.shared['uReliefLod']!.value = look.lod;
+    this.shared['uReliefAmt']!.value = look.amount;
+    // No plants grew on land before about 470 million years ago, so the oldest land is bare.
+    this.shared['uGreen']!.value = greenAt(age);
+  }
+
+  /** Give the globe its terrain, or take it away with null. Without it the land is flat. */
+  setRelief(relief: Relief | null): void {
+    if (this.disposed) return;
+    const old = this.reliefTexture;
+    this.reliefTexture = null;
+    if (relief) {
+      const texture = new THREE.DataTexture(relief.data, relief.width, relief.height, THREE.RedFormat, THREE.UnsignedByteType);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.unpackAlignment = 1;
+      texture.needsUpdate = true;
+      this.reliefTexture = texture;
+      this.shared['uRelief']!.value = texture;
+    } else {
+      this.shared['uRelief']!.value = this.blank;
+    }
+    if (old) {
+      old.dispose();
+      const at = this.disposables.indexOf(old);
+      if (at >= 0) this.disposables.splice(at, 1);
+    }
+    if (this.reliefTexture) this.disposables.push(this.reliefTexture);
+    this.applyLayers();
+  }
+
+  /** Show or hide the raised ground, and the ice and lava. */
+  setLayers(layers: { relief: boolean; climate: boolean }): void {
+    if (this.disposed) return;
+    this.reliefShown = layers.relief;
+    this.climateShown = layers.climate;
+    this.applyLayers();
+  }
+
+  /**
+   * Freeze the poles as `ice` says, light the provinces that are erupting, and ice over the places where ice
+   * has left its mark. `lavaLevels[site.eruption]` and `glacialLevels[site.eruption]` are how active each one is,
+   * 0 to 1. Call it as often as the age changes.
+   */
+  setClimate(
+    ice: IceLook | null,
+    sites: readonly LavaSite[],
+    levels: ArrayLike<number>,
+    glacialSites: readonly LavaSite[] = [],
+    glacialLevels: ArrayLike<number> = [],
+  ): void {
+    if (this.disposed) return;
+    const show = this.climateShown;
+    const shared = this.shared;
+    shared['uIceN']!.value = show && ice ? iceLine(ice.north) : 90;
+    shared['uIceS']!.value = show && ice ? iceLine(ice.south) : 90;
+    shared['uIcehouse']!.value = show && ice ? ice.icehouse : 0;
+    this.seaUniforms['uSeaN']!.value = show && ice ? iceLine(ice.seaNorth) : 90;
+    this.seaUniforms['uSeaS']!.value = show && ice ? iceLine(ice.seaSouth) : 90;
+    shared['uSiteCount']!.value = this.fillSites('uSiteDir', 'uSiteInfo', show ? sites : [], levels);
+    shared['uPatchCount']!.value = this.fillSites('uPatchDir', 'uPatchInfo', show ? glacialSites : [], glacialLevels);
+  }
+
+  /** Copies places into a pair of uniform arrays and returns how many fit. */
+  private fillSites(dirName: string, infoName: string, sites: readonly LavaSite[], levels: ArrayLike<number>): number {
+    const dir = this.shared[dirName]!.value as THREE.Vector4[];
+    const info = this.shared[infoName]!.value as THREE.Vector2[];
+    const count = Math.min(sites.length, MAX_SITES);
+    for (let i = 0; i < count; i++) {
+      const site = sites[i] as LavaSite;
+      dir[i]!.set(site.x, site.y, site.z, site.plate);
+      info[i]!.set(site.cosRadius, levels[site.eruption] ?? 0);
+    }
+    return count;
+  }
+
+  private applyLayers(): void {
+    this.shared['uReliefOn']!.value = this.reliefShown && this.reliefTexture ? 1 : 0;
   }
 
   /** Light up these plates (indices into the map's plates), or nothing. They fade in and out one by one. */
@@ -271,6 +420,7 @@ export class Globe {
     if (this.disposed || !highlight) return;
     highlight.tick(dt);
     this.space?.tick(dt);
+    this.shared['uTime']!.value = (this.shared['uTime']!.value as number) + dt;
     // Row 1 of the rotation texture carries how lit each plate is.
     const row = this.plateCount * 4;
     for (let p = 0; p < this.plateCount; p++) this.quatData[row + p * 4] = highlight.levels[p] ?? 0;
@@ -358,6 +508,8 @@ export class Globe {
     for (const item of this.disposables) item.dispose();
     this.disposables.length = 0;
     this.highlight = null;
+    this.reliefTexture = null;
+    this.blank = null;
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();
   }
@@ -378,12 +530,13 @@ export class Globe {
       uDim: { value: 0 },
       uAppear: { value: 1 },
       uLight: this.lightUniform,
+      ...this.shared,
     };
   }
 
   private oceanMesh(): THREE.Mesh {
     const geometry = this.track(new THREE.SphereGeometry(1, 96, 64));
-    const material = this.track(new THREE.ShaderMaterial({ uniforms: { uLight: this.lightUniform }, vertexShader: OCEAN_VERTEX, fragmentShader: OCEAN_FRAGMENT }));
+    const material = this.track(new THREE.ShaderMaterial({ uniforms: { uLight: this.lightUniform, ...this.seaUniforms }, vertexShader: OCEAN_VERTEX, fragmentShader: OCEAN_FRAGMENT }));
     return new THREE.Mesh(geometry, material);
   }
 

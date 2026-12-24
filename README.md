@@ -8,7 +8,7 @@ Pick a moment, press Play, and tap any piece of land to follow it through time.
 *We are tiny humans on a slow-moving shell of rock, and every coast we love has been travelling since long before us.<br>
 This is a small window onto that journey.*
 
-[![CI](https://github.com/ai-mgmcn/deep-time-globe/actions/workflows/ci.yml/badge.svg)](https://github.com/ai-mgmcn/deep-time-globe/actions/workflows/ci.yml)
+[![CI](https://github.com/OWNER/deep-time-globe/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/deep-time-globe/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6)
 ![three.js](https://img.shields.io/badge/three.js-WebGL-black)
@@ -16,7 +16,7 @@ This is a small window onto that journey.*
 
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Third-party notices](THIRD_PARTY.md)
 
-<a href="docs/demo.gif"><img src="docs/demo.gif" width="760" alt="Deep Time Globe demo: the globe opens on Earth, three moments are chosen one after another (India meets Asia, Two lands part, Pangaea) each with its story, three pieces of land are tapped and glow, then Play carries them forward to today"></a>
+<a href="docs/demo.gif"><img src="docs/demo.gif" width="760" alt="Deep Time Globe demo: the globe jumps between moments (southern ice 300 million years ago, lava flooding the Atlantic rift 201 million years ago, the dinosaurs' end, Pangaea), then land is tapped and glows, and Play carries it forward to today"></a>
 
 </div>
 
@@ -32,6 +32,8 @@ This is a small window onto that journey.*
 | 👆 **Tap land to follow it** | Tap a piece of land on the globe: it glows, a pin marks the spot, and a card says where it was and how far that is from today. Tap more to follow many at once. |
 | ⏪ **Drag time back, play it forward** | Slide the start back and the followed land moves with it; press Play to watch it travel to its place today. |
 | 🎬 **Even pacing** | Plates move at very different speeds, so the animation spends more time where more land moves, lingers on a few notable moments and eases in and out. |
+| ⛰️ **Land with terrain** | Mountains and plateaus rise from the globe, carried along by the plates. Today's terrain is used and softened for older times, because nobody knows the shape of ancient mountains. |
+| ❄️ **Ice ages and lava floods** | Ice sheets spread and retreat as the climate record says (Snowball Earth is drawn only where glacial deposits of that age have been found), and the great lava floods (Siberian Traps, Deccan Traps and others) glow where and when they erupted. Both can be switched off. |
 | 🌗 **Land fades, never pops** | Land that appears or disappears in the model fades over a few million years of model time. |
 | 🪐 **Zoom out to the solar system** | The page opens on Earth circling the Sun with the other planets, then glides in. Scroll past the farthest zoom (or press *Zoom out*) to go back out. Sizes and distances are not to scale. |
 | 🖐️ **Natural controls** | The land under your finger stays under it while you drag; wheel and pinch zoom smoothly; with the globe focused, arrow keys turn it and `+` / `-` zoom. The control panel can be tucked away. |
@@ -43,7 +45,7 @@ This is a small window onto that journey.*
 You need Node 22 or newer. The baked data file is already in the repository.
 
 ```bash
-git clone https://github.com/ai-mgmcn/deep-time-globe.git && cd deep-time-globe/web
+git clone https://github.com/OWNER/deep-time-globe.git && cd deep-time-globe/web
 npm install
 npm run dev            # http://localhost:5173
 ```
@@ -61,7 +63,13 @@ Merdith et al. 2021 plate model        pipeline/ (Python, run once)         web/
 ```
 
 - **Data.** Rotations every 5 million years for about 400 plates, and the land and coastline meshes that ride on them,
-  baked into one 2.5 MB file (about 1 MB over the wire). The browser blends between steps, so motion is continuous.
+  baked into one 2.5 MB file. The browser blends between steps, so motion is continuous.
+- **Terrain.** A 2 MB world map of land heights (NOAA ETOPO 2022) is read on the graphics card: the land mesh is cut into
+  small triangles and each point is raised by the height of the place it came from, then lit from the slope. For older
+  times the map is blurred and lowered (`web/src/core/relief.ts`).
+- **Ice and lava.** `web/src/content/climate.ts` lists the ice lines, the places with glacial deposits and the lava
+  provinces, each with its sources. The later ice ages are a line of latitude with a ragged edge; the Snowball Earth
+  episodes are patches at the known deposits, and lava is a glowing patch. The patches are fixed to the plate that carries the place.
 - **Tapping land.** A tap is turned into a point on the globe, rotated back into each plate's own frame and tested
   against that plate's triangles (`web/src/core/landPicker.ts`). The pin is stored in the plate's frame, so any age gives its position.
 - **Pacing.** Screen time is spent where more land is moving, with slow-downs at notable moments
@@ -83,6 +91,15 @@ unzip -q data/raw/merdith.zip -d data/raw/merdith
 
 .venv/bin/python -I -m drift_pipeline \
   --model-dir data/raw/merdith --out web/public/data/drift.bin
+```
+
+The terrain file is built separately from NOAA's ETOPO 2022 (the 60 arc-second bedrock GeoTIFF, found through the
+[NCEI ETOPO 2022 page](https://www.ncei.noaa.gov/products/etopo-global-relief-model)):
+
+```bash
+.venv/bin/pip install -e "pipeline[relief]"
+.venv/bin/python -I -m drift_pipeline.relief \
+  --source data/raw/etopo/ETOPO_2022_v1_60s_N90W180_bed.tif --out web/public/data/relief.bin
 ```
 
 `--model-dir` is the unzipped model folder that holds `Rotations` and `Coastlines`; adjust the path if the zip unpacks one
@@ -116,7 +133,13 @@ time-based checks fail. That is why CI runs them only on demand (see `.github/wo
   Deep Time Globe shows today's coastlines carried by the plate model.
 - Older than about 540 million years the model is much less certain. It is also not meant for the last 5 million years.
 - Land may have been under the sea at the time; the card for followed land says so.
-- The colour of land is decoration (tinted by latitude), not a climate reconstruction.
+- Terrain is today's, carried back and softened with age. Ancient mountains and plateaus were different, and the
+  Himalaya, for one, did not exist for most of the story.
+- Ice is drawn as a ragged line of latitude chosen from where ice left its mark (or, for Snowball Earth, as patches at
+  the known deposits), and lava as a round patch. Real ice edges and lava fields had other shapes, and whether the whole
+  sea froze in Snowball Earth is still argued, so no sea ice is drawn then. Only episodes with geological evidence are
+  drawn; the sources are listed at the top of `web/src/content/climate.ts`.
+- Land is bare before about 470 million years ago and greens as plants spread; the colours are otherwise decoration.
 - The short captions for notable moments (`web/src/content/events.ts`) are approximate.
 
 ## 🤝 Contributing

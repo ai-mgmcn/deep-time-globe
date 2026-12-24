@@ -20,19 +20,39 @@ describe('SpaceScene', () => {
     expect(s.bodies.visible).toBe(false);
   });
 
-  it('fades the Sun, its glow, the paths and the planets with the amount', () => {
+  it('fades the glow and the paths with the amount, and grows the Sun and planets from nothing', () => {
     const s = new SpaceScene();
     s.setAmount(0.6);
     const [sun, glow, path] = s.bodies.children as [THREE.Mesh, THREE.Mesh, THREE.LineLoop];
-    expect(uniformsOf(sun)['uOpacity']!.value).toBe(0.6);
     expect(uniformsOf(glow)['uOpacity']!.value).toBe(0.6);
     expect((path.material as THREE.LineBasicMaterial).opacity).toBeCloseTo(0.18, 6);
+    // Past the first half of the glide the bodies are full size.
     expect(sun.scale.x).toBeCloseTo(0.4 + 0.6 * 0.6, 6);
-    for (const holder of holders(s)) {
-      for (const part of holder.children) expect(uniformsOf(part)['uOpacity']!.value).toBe(0.6);
-    }
+    for (const holder of holders(s)) expect(holder.scale.x).toBe(1);
     s.setAmount(1);
     expect(sun.scale.x).toBe(1);
+    // Early in the glide they are small, and smaller still the closer it starts.
+    s.setAmount(0.25);
+    for (const holder of holders(s)) expect(holder.scale.x).toBeCloseTo(0.5, 6);
+    expect(sun.scale.x).toBeCloseTo(0.5 * (0.4 + 0.6 * 0.25), 6);
+    s.setAmount(0.1);
+    for (const holder of holders(s)) expect(holder.scale.x).toBeLessThan(0.15);
+  });
+
+  it('draws the Sun and the planets as solid balls that hide whatever is behind them', () => {
+    const s = new SpaceScene();
+    const sun = s.bodies.children[0] as THREE.Mesh;
+    const balls = holders(s).map((h) => h.children[0] as THREE.Mesh);
+    expect(balls).toHaveLength(PLANETS.length);
+    for (const body of [sun, ...balls]) {
+      const material = body.material as THREE.ShaderMaterial;
+      // A see-through ball (transparent, or one that does not write depth) lets Earth and the paths show through it.
+      expect(material.transparent).toBe(false);
+      expect(material.depthWrite).toBe(true);
+      expect(material.depthTest).toBe(true);
+      expect(material.blending).toBe(THREE.NormalBlending);
+      expect(material.uniforms['uOpacity']).toBeUndefined();
+    }
   });
 
   it('has the seven other planets, with rings only for Saturn', () => {

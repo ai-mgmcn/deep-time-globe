@@ -173,3 +173,23 @@ export function trackListeners() {
     },
   };
 }
+
+/** Builds a terrain file from scratch so tests can break exactly one thing at a time. */
+export function reliefBuffer(
+  width: number,
+  height: number,
+  maxHeightM: number,
+  bytes: number[],
+  options: { magic?: string; version?: number } = {},
+): ArrayBuffer {
+  const out = new ArrayBuffer(20 + bytes.length);
+  const view = new DataView(out);
+  const magic = options.magic ?? 'RELF';
+  for (let i = 0; i < 4; i++) view.setUint8(i, magic.charCodeAt(i));
+  view.setUint16(4, options.version ?? 1, true);
+  view.setUint32(8, width, true);
+  view.setUint32(12, height, true);
+  view.setFloat32(16, maxHeightM, true);
+  new Uint8Array(out, 20).set(bytes);
+  return out;
+}

@@ -526,11 +526,11 @@ describe('the follow panel', () => {
     expect(text(t.root, '.credits')).not.toMatch(/place names|political/i);
   });
 
-  it('has no list of places to fetch: only the map is ever requested', async () => {
+  it('has no list of places to fetch: only the map and the terrain are ever requested', async () => {
     const t = setupApp();
     await t.handle.ready;
     t.advance(5);
-    expect(t.fetchImpl.mock.calls.map((c) => c[0])).toEqual(['/data.bin']);
+    expect(t.fetchImpl.mock.calls.map((c) => c[0])).toEqual(['/data.bin', `${import.meta.env.BASE_URL}data/relief.bin`]);
     expect(t.root.querySelector('input[type="text"]')).toBeNull();
   });
 });
@@ -644,6 +644,7 @@ describe('tapping the globe to follow land', () => {
     tapsLandAt(ON_PLATE_0);
     await t.handle.ready;
     t.advance(1);
+    pick.mockClear(); // finding where the volcanic provinces sit also picks, once for each, at age 0
     t.tap();
     expect(pick).toHaveBeenCalledOnce();
     expect(pick.mock.calls[0]![1]).toBe(10); // the tiny map starts at its only age: 10 million years ago

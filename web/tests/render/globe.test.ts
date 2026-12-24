@@ -103,7 +103,7 @@ describe('Globe cleanup', () => {
     globe.dispose();
     expect(geometry).toHaveBeenCalledTimes(12); // stars, Sun, glow, path, planet ball, ring disc, Milky Way, ocean, atmosphere, pin, land, lines
     expect(material).toHaveBeenCalledTimes(19);
-    expect(texture).toHaveBeenCalledTimes(1);
+    expect(texture).toHaveBeenCalledTimes(2); // the rotations, and the blank terrain
     expect(renderer.dispose).toHaveBeenCalledOnce();
     expect(renderer.forceContextLoss).toHaveBeenCalledOnce();
   });
@@ -488,7 +488,7 @@ describe('Globe cleanup with followed land and the wide view', () => {
     globe.dispose();
     expect(geometry).toHaveBeenCalledTimes(12);
     expect(material).toHaveBeenCalledTimes(19);
-    expect(texture).toHaveBeenCalledTimes(1);
+    expect(texture).toHaveBeenCalledTimes(2); // the rotations, and the blank terrain
     expect(renderer.dispose).toHaveBeenCalledOnce();
     const scene = (globe as unknown as { scene: THREE.Scene }).scene;
     expect(scene.children).toHaveLength(0);

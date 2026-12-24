@@ -11,6 +11,8 @@ dependencies = ["numpy", "shapely", "mapbox-earcut", "pygplates"]
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-cov"]
+# Only for rebuilding web/public/data/relief.bin (reads the ETOPO 2022 GeoTIFF).
+relief = ["tifffile", "imagecodecs"]
 
 [tool.setuptools]
 packages = ["drift_pipeline"]

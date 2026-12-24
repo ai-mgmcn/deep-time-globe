@@ -5,7 +5,7 @@ Thanks for helping. Bug reports, fixes, small features and wording improvements 
 ## Quick start
 
 ```bash
-git clone https://github.com/ai-mgmcn/deep-time-globe.git && cd deep-time-globe/web
+git clone https://github.com/OWNER/deep-time-globe.git && cd deep-time-globe/web
 npm install
 npm run dev                      # http://localhost:5173
 ```
@@ -41,7 +41,8 @@ npm run e2e                       # browser tests in real Chrome; stop the dev s
 
 | Path | What |
 |---|---|
-| `pipeline/` | Python: bakes the plate model into `web/public/data/drift.bin` (tests in `pipeline/tests`) |
+| `pipeline/` | Python: bakes the plate model into `web/public/data/drift.bin` and today's terrain into `relief.bin` (tests in `pipeline/tests`) |
+| `web/src/content/` | Words and facts: moments and stories (`events.ts`), ice ages and lava floods with their sources (`climate.ts`) |
 | `web/src/core/` | Pure logic: playback, pacing, orbit camera, picking, fading (unit tested) |
 | `web/src/render/` | three.js scene and shaders |
 | `web/src/ui/` | DOM controls |
@@ -51,8 +52,8 @@ npm run e2e                       # browser tests in real Chrome; stop the dev s
 
 ## Data and licences
 
-`drift.bin` is derived from the Merdith et al. (2021) model (CC BY 4.0). If you replace the model, update the attribution in
-`pipeline/drift_pipeline/build.py`, [README](README.md) and [THIRD_PARTY.md](THIRD_PARTY.md). Treat anything you download as untrusted: do not run scripts that
+`drift.bin` is derived from the Merdith et al. (2021) model (CC BY 4.0) and `relief.bin` from NOAA's ETOPO 2022 (public domain). If you replace the model, update the attribution in
+`pipeline/drift_pipeline/build.py`, [README](README.md) and [THIRD_PARTY.md](THIRD_PARTY.md). A new ice age or lava flood needs a source: add it to `web/src/content/climate.ts` with the reference, and keep to episodes that left geological evidence. Treat anything you download as untrusted: do not run scripts that
 come with it, and run the pipeline with `python -I`.
 
 ## Commit messages and pull requests
