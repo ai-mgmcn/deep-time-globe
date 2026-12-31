@@ -31,6 +31,7 @@ export function attachPointerControls(
   };
 
   lifecycle.listen(canvas, 'pointerdown', (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     canvas.setPointerCapture?.(event.pointerId);
     lastTime = event.timeStamp;

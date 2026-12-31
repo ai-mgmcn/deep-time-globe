@@ -229,6 +229,21 @@ describe('Orbit dragging follows the finger', () => {
     expect(turn(800, 0.6)).toBeLessThan(turn(800, 1));
   });
 
+  it('scales drag sensibly for a large orbited radius such as the solar system', () => {
+    const o = new Orbit(0, 0);
+    o.setFit(88);
+    o.setSurfaceRadius(30);
+    o.setViewport(800);
+    o.beginDrag();
+    o.drag(100, 0, 0.016);
+    expect(Math.abs(o.lon)).toBeLessThan(0.25);
+    expect(Math.abs(o.lon)).toBeGreaterThan(0.05);
+    for (const junk of [0, -1, Number.NaN, Infinity]) o.setSurfaceRadius(junk);
+    const before = o.lon;
+    o.drag(100, 0, 0.016);
+    expect(Math.abs(o.lon - before)).toBeCloseTo(Math.abs(before), 12);
+  });
+
   it('ignores a view height that makes no sense', () => {
     const o = new Orbit(0, 0);
     o.setViewport(800);

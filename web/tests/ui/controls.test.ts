@@ -44,6 +44,8 @@ describe('controls', () => {
     expect(q('.event-caption').textContent).toContain('one vast continent');
     expect(q('.play').textContent).toBe('Play');
     expect(q<HTMLInputElement>('.slider').value).toBe('250');
+    expect(q<HTMLInputElement>('.slider').id).toBe('start');
+    expect(q<HTMLInputElement>('.slider').step).toBe('1');
     expect(q('.start-label').textContent).toBe('250 million years ago');
     expect(q('.caution').hasAttribute('hidden')).toBe(true);
   });
@@ -71,8 +73,8 @@ describe('controls', () => {
     row.scrollBy = scrollBy as unknown as typeof row.scrollBy;
     [...root.querySelectorAll<HTMLButtonElement>('.chip')].find((c) => c.textContent === 'Snowball Earth')!.click();
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    q<HTMLButtonElement>('[aria-label="Later moments"]').click();
     q<HTMLButtonElement>('[aria-label="Earlier moments"]').click();
+    q<HTMLButtonElement>('[aria-label="Later moments"]').click();
     expect(scrollBy.mock.calls.map((c) => Math.sign((c[0] as { left: number }).left))).toEqual([1, -1]);
   });
 

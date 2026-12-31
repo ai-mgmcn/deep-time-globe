@@ -66,17 +66,18 @@ export function mountControls(root: HTMLElement, player: Player, lifecycle: Life
   });
   const chipScroller = el('div', { class: 'chips', role: 'group', 'aria-label': 'Moments in the history of the Earth' }, ...chipButtons.map((c) => c.button));
   const scrollChips = (direction: 1 | -1) => chipScroller.scrollBy?.({ left: direction * Math.max(chipScroller.clientWidth * 0.8, 160), behavior: 'smooth' });
-  const chipPrev = el('button', { type: 'button', class: 'chip-arrow', 'aria-label': 'Earlier moments' }, '‹');
-  const chipNext = el('button', { type: 'button', class: 'chip-arrow', 'aria-label': 'Later moments' }, '›');
+  const chipPrev = el('button', { type: 'button', class: 'chip-arrow', 'aria-label': 'Later moments' }, '‹');
+  const chipNext = el('button', { type: 'button', class: 'chip-arrow', 'aria-label': 'Earlier moments' }, '›');
   lifecycle.listen(chipPrev, 'click', () => scrollChips(-1));
   lifecycle.listen(chipNext, 'click', () => scrollChips(1));
 
   const slider = el('input', {
     type: 'range',
+    id: 'start',
     class: 'slider',
     min: options.minStart,
     max: options.maxStart,
-    step: 5,
+    step: 1,
     value: 250,
     'aria-label': 'Start from how long ago',
   });

@@ -971,8 +971,15 @@ button:focus-visible,
 @media (max-width: 560px) {
   .scale-note {
     left: 16px;
+    right: 16px;
+    margin: 0;
+    text-align: center;
     bottom: auto;
-    top: 96px;
+    top: calc(max(18px, env(safe-area-inset-top)) + 72px);
+  }
+
+  .in-space .readout {
+    top: max(124px, calc(env(safe-area-inset-top) + 108px));
   }
 }
 

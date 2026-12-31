@@ -145,6 +145,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
     // The wide view: Earth circling the Sun. It opens there and glides in to Earth.
     const wide = new Orbit(35, 32);
     wide.setFit(WIDE_DISTANCE);
+    wide.setSurfaceRadius(30);
     wide.setAutoRotate(!reduced);
     const view = new SpaceView(!reduced);
     view.set(false);
@@ -242,6 +243,7 @@ export function mount(root: HTMLElement, options: MountOptions = {}): AppHandle 
         created.resize(clientWidth, clientHeight, window.devicePixelRatio || 1);
         orbit.setAspect(clientWidth / clientHeight);
         orbit.setViewport(clientHeight);
+        wide.setViewport(clientHeight);
       }
     };
     resize();

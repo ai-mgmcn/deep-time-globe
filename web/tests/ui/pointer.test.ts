@@ -66,6 +66,20 @@ describe('pointer controls', () => {
     expect(orbit.zoom).toBeGreaterThan(0.7);
   });
 
+  it('ignores right and middle mouse buttons', () => {
+    const { canvas, orbit } = setup();
+    for (const button of [1, 2]) {
+      const ev = pointer('pointerdown', { x: 100, y: 100, t: 0 });
+      Object.defineProperties(ev, { pointerType: { value: 'mouse' }, button: { value: button } });
+      canvas.dispatchEvent(ev);
+      expect(orbit.isDragging).toBe(false);
+    }
+    const left = pointer('pointerdown', { x: 100, y: 100, t: 0 });
+    Object.defineProperties(left, { pointerType: { value: 'mouse' }, button: { value: 0 } });
+    canvas.dispatchEvent(left);
+    expect(orbit.isDragging).toBe(true);
+  });
+
   it('ignores pointers it never saw go down, and releases of unknown pointers', () => {
     const { canvas, orbit } = setup();
     canvas.dispatchEvent(pointer('pointermove', { id: 9, x: 50, y: 50 }));

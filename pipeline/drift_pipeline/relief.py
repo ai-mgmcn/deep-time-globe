@@ -74,7 +74,7 @@ def area_mean(grid: Grid, height: int, width: int) -> np.ndarray:
     """Resample to ``height`` x ``width`` by averaging, weighting every source cell by how much of
     the output cell it covers. Negative values (below sea level) count as 0, so ground under the
     sea counts as sea level; a coastal cell is the average of its land and its sea, so the sea does
-    pull it down. A cell with no value (NaN) is treated as 0 when the bytes are made (encode_heights).
+    pull it down. A cell with no value (NaN) is treated as 0.
 
     Rows are read a few at a time, so a source that can be sliced lazily is only read as needed.
     """
@@ -87,7 +87,7 @@ def area_mean(grid: Grid, height: int, width: int) -> np.ndarray:
     # First squeeze the rows: one output row at a time, so only a few source rows are held.
     rows = np.empty((height, src_w), dtype=np.float64)
     for j, (first, weights) in enumerate(_axis_weights(src_h, height)):
-        chunk = np.maximum(np.asarray(grid[first : first + len(weights)], dtype=np.float64), 0.0)
+        chunk = np.fmax(np.asarray(grid[first : first + len(weights)], dtype=np.float64), 0.0)
         rows[j] = weights @ chunk
 
     # Then the columns, with the same weights.

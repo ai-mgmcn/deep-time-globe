@@ -50,6 +50,10 @@ class TestAreaMean:
         grid = np.array([[-500.0, 100.0], [-500.0, 100.0]])
         assert np.allclose(area_mean(grid, 1, 1), 50.0)
 
+    def test_nan_counts_as_zero_instead_of_poisoning_neighbors(self):
+        grid = np.array([[np.nan, 100.0], [100.0, 100.0]])
+        assert np.allclose(area_mean(grid, 1, 1), 75.0)
+
     def test_places_stay_where_they_are(self):
         grid = np.zeros((8, 16))
         grid[0:2, 12:16] = 1000.0  # north-east corner

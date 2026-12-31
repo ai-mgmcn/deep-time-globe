@@ -34,6 +34,7 @@ export class Orbit {
   private focus: { lon: number; lat: number } | null = null;
   private followRate = 0.8;
   private fitOverride: number | null = null;
+  private surfaceRadius = 1;
   private push = 0;
   /** Called when the person keeps zooming past either end: 1 = further out, -1 = further in. */
   onLimit: ((direction: 1 | -1) => void) | null = null;
@@ -50,6 +51,11 @@ export class Orbit {
   /** Use a fixed distance for zoom 1 instead of fitting the globe to the view. */
   setFit(distance: number): void {
     if (distance > 0 && Number.isFinite(distance)) this.fitOverride = distance;
+  }
+
+  /** Radius of the subject being orbited, so dragging feels natural at large distances (e.g. solar system). */
+  setSurfaceRadius(radius: number): void {
+    if (radius > 0 && Number.isFinite(radius)) this.surfaceRadius = radius;
   }
 
   get isDragging(): boolean {
@@ -111,7 +117,8 @@ export class Orbit {
     if (!this.dragging) return;
     // One pixel of dragging turns the globe by the angle one pixel covers on its surface,
     // so the land under the finger stays under the finger.
-    const rate = (2 * (this.distance - 1) * Math.tan((FOV_DEGREES * Math.PI) / 360)) / this.viewHeight;
+    const span = Math.max(this.distance - this.surfaceRadius, 0.1 * this.surfaceRadius);
+    const rate = (2 * span * Math.tan((FOV_DEGREES * Math.PI) / 360)) / (this.surfaceRadius * this.viewHeight);
     const dLon = (-dx * rate) / Math.max(Math.cos(this.lat), MIN_LAT_COS);
     const dLat = dy * rate;
     this.lon += dLon;
